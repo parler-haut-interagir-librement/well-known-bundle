@@ -6,6 +6,7 @@
     "keywords": [
         "well-known",
         "security.txt",
+        "mta-sts",
         "webfinger",
         "nodeinfo",
         "did",
@@ -25,6 +26,7 @@
     "require": {
         "php": ">=8.5",
         "psr/clock": "^1.0",
+        "symfony/clock": "^8.2",
         "symfony/config": "^8.2",
         "symfony/dependency-injection": "^8.2",
         "symfony/http-foundation": "^8.2",
@@ -36,7 +38,6 @@
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
         "symfony/browser-kit": "^8.2",
-        "symfony/clock": "^8.2",
         "symfony/framework-bundle": "^8.2"
     },
     "suggest": {

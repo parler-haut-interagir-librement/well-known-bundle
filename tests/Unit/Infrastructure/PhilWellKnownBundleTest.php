@@ -30,6 +30,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Resource\FileResource;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
@@ -46,6 +47,8 @@ use Symfony\Component\DependencyInjection\Reference;
 #[CoversClass(WellKnownPass::class)]
 final class PhilWellKnownBundleTest extends TestCase
 {
+    use ClockSensitiveTrait;
+
     private const string FINGERPRINT = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
 
     private string $directory = '';
@@ -151,8 +154,9 @@ final class PhilWellKnownBundleTest extends TestCase
 
         $container = $this->load([
             'cache_max_age' => 0,
-            'security_txt' => ['contact' => ['mailto:s@example.com'], 'expires' => '2099-01-01', 'signer' => 'app.signer', 'hiring' => ['https://example.com/jobs']],
+            'security_txt' => ['contact' => ['mailto:s@example.com'], 'expires' => '2099-01-01', 'signer' => 'app.signer', 'hiring' => ['https://example.com/jobs'], 'csaf' => ['https://example.com/.well-known/csaf/provider-metadata.json'], 'bug_bounty' => false, 'comments' => ['Our policy:']],
             'change_password' => ['url' => '/account/password'],
+            'mta_sts' => ['mode' => 'enforce', 'mx' => ['Mail.Example.com', '*.example.net'], 'max_age' => 1209600],
             'webfinger' => ['resources' => ['acct:Me@My-Site.example' => ['properties' => ['http://e.x/c-d' => 'v'], 'links' => [['rel' => 'self', 'href' => 'https://example.com/me', 'titles' => ['fr-CA' => 'Moi'], 'properties' => ['http://e.x/a-b' => null]]]]]],
             'nodeinfo' => ['path' => '/node-info', 'software' => ['name' => 'site', 'version' => '2.0', 'homepage' => 'https://example.com'], 'protocols' => ['activitypub', 'diaspora'], 'services' => ['inbound' => ['rss2.0'], 'outbound' => ['smtp']], 'open_registrations' => true, 'metadata' => ['nodeName' => 'Site']],
             'did' => ['file' => $this->directory.'/did.json'],
@@ -165,9 +169,10 @@ final class PhilWellKnownBundleTest extends TestCase
 
         self::assertSame(0, $container->getDefinition(WellKnownController::class)->getArgument(1));
         self::assertEquals(
-            [SecurityTxtDocument::class, ["Contact: mailto:s@example.com\nExpires: 2099-01-01T00:00:00Z\nHiring: https://example.com/jobs\n", new Reference('app.signer')]],
+            [SecurityTxtDocument::class, ["# Our policy:\nContact: mailto:s@example.com\nExpires: 2099-01-01T00:00:00Z\nHiring: https://example.com/jobs\nCSAF: https://example.com/.well-known/csaf/provider-metadata.json\nBug-Bounty: False\n", new Reference('app.signer')]],
             $this->document($container, 'security.txt'),
         );
+        self::assertSame([StaticDocument::class, ["version: STSv1\r\nmode: enforce\r\nmx: mail.example.com\r\nmx: *.example.net\r\nmax_age: 1209600\r\n", 'text/plain; charset=utf-8', false]], $this->document($container, 'mta-sts.txt'));
         self::assertSame([ChangePasswordDocument::class, ['/account/password']], $this->document($container, 'change-password'));
         self::assertEquals([WebFingerDocument::class, [new Reference(WebFinger::class)]], $this->document($container, 'webfinger'));
         self::assertEquals([new TaggedIteratorArgument('phil_well_known.webfinger_resolver')], $container->getDefinition(WebFinger::class)->getArguments());
@@ -200,6 +205,7 @@ final class PhilWellKnownBundleTest extends TestCase
             'phil_well_known_change_password' => '/.well-known/change-password',
             'phil_well_known_did_configuration_json' => '/.well-known/did-configuration.json',
             'phil_well_known_did_json' => '/.well-known/did.json',
+            'phil_well_known_mta_sts_txt' => '/.well-known/mta-sts.txt',
             'phil_well_known_nodeinfo' => '/.well-known/nodeinfo',
             'phil_well_known_security_txt' => '/.well-known/security.txt',
             'phil_well_known_traffic_advice' => '/.well-known/traffic-advice',
@@ -213,7 +219,7 @@ final class PhilWellKnownBundleTest extends TestCase
         $services = $locator->getArgument(0);
         self::assertIsArray($services);
         self::assertEquals(new ServiceClosureArgument(new Reference('phil_well_known.document.security.txt')), $services['phil_well_known_security_txt']);
-        self::assertCount(12, $services);
+        self::assertCount(13, $services);
     }
 
     public function testInlineDocumentsAndRoutes(): void
@@ -246,6 +252,9 @@ final class PhilWellKnownBundleTest extends TestCase
         self::assertEquals([NodeInfoDocument::class, [new Reference(ConfiguredNodeInfoProvider::class), ['activitypub'], [], []]], $this->document($default, '/nodeinfo/2.1'));
         self::assertSame([SecurityTxtDocument::class, ["Contact: tel:+15550123\nExpires: 2099-01-01T00:00:00Z\n", null]], $this->document($this->load(['security_txt' => ['contact' => ['tel:+15550123'], 'expires' => '2099-01-01']]), 'security.txt'));
         self::assertSame([], $this->load(['webfinger' => true])->getDefinition(StaticWebFingerResolver::class)->getArgument(0));
+        self::assertSame("version: STSv1\r\nmode: testing\r\nmx: mx.example.com\r\nmax_age: 604800\r\n", $this->load(['mta_sts' => ['mx' => ['mx.example.com']]])->getDefinition('phil_well_known.document.mta-sts.txt')->getArgument(0));
+        self::assertSame("version: STSv1\r\nmode: none\r\nmax_age: 604800\r\n", $this->load(['mta_sts' => ['mode' => 'none']])->getDefinition('phil_well_known.document.mta-sts.txt')->getArgument(0));
+        self::assertFalse($this->load([])->hasDefinition('phil_well_known.document.mta-sts.txt'));
         self::assertSame('https://accounts.example.com/', $this->load(['change_password' => ['url' => 'https://accounts.example.com/']])->getDefinition('phil_well_known.document.change-password')->getArgument(0));
     }
 
@@ -262,6 +271,13 @@ final class PhilWellKnownBundleTest extends TestCase
         yield 'a warning of no day' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'expiry_warning_days' => 0]], 'expiry_warning_days'];
         yield 'a warning of more than a year' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'expiry_warning_days' => 366]], 'expiry_warning_days'];
         yield 'a security.txt with a bad language' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'preferred_languages' => ['en_US']]], 'Preferred-Languages'];
+        yield 'a security.txt with a bad csaf' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'csaf' => ['https://example.com/csaf']]], 'CSAF takes the https:// URL of a provider-metadata.json'];
+        yield 'a security.txt with a bad comment' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'comments' => ["a\nb"]]], 'A comment of security.txt'];
+        yield 'a security.txt with a bounty in words' => [['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01', 'bug_bounty' => 'maybe']], 'bug_bounty'];
+        yield 'an mta-sts policy without hosts' => [['mta_sts' => ['mode' => 'enforce']], 'Invalid configuration for path "phil_well_known.mta_sts": An MTA-STS policy in enforce mode names at least one MX host.'];
+        yield 'an mta-sts policy of an unknown mode' => [['mta_sts' => ['mode' => 'strict', 'mx' => ['mx.example.com']]], 'mode'];
+        yield 'an mta-sts policy with a bad host' => [['mta_sts' => ['mx' => ['mx example']]], 'An MX pattern of MTA-STS'];
+        yield 'an mta-sts policy kept more than a year' => [['mta_sts' => ['mx' => ['mx.example.com'], 'max_age' => 31557601]], 'max_age'];
         yield 'a change-password with neither' => [['change_password' => true], 'change_password takes a route or a URL, one of them.'];
         yield 'a change-password with both' => [['change_password' => ['route' => 'a', 'url' => '/a']], 'one of them'];
         yield 'a change-password to http' => [['change_password' => ['url' => 'http://a']], 'The URL of change_password is https://, or a path starting with "/": "http://a".'];
@@ -341,16 +357,20 @@ final class PhilWellKnownBundleTest extends TestCase
         self::assertFalse($this->load(['security_txt' => ['enabled' => false]])->hasDefinition(SecurityTxtExpiryCheck::class));
     }
 
-    public function testASecurityTxtThatExpiresNowIsRefused(): void
+    public function testASecurityTxtThatExpiresNowByTheClockIsRefused(): void
     {
-        $this->expectExceptionMessageIsOrContains('The security.txt expired on');
+        self::mockTime(new DateTimeImmutable('2098-12-31T23:59:59Z'));
+        self::assertSame([SecurityTxtDocument::class, ["Contact: mailto:a@b\nExpires: 2099-01-01T00:00:00Z\n", null]], $this->document($this->load(['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01T00:00:00Z']]), 'security.txt'));
 
-        $this->load(['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => gmdate('Y-m-d\TH:i:s\Z')]]);
+        self::mockTime(new DateTimeImmutable('2099-01-01T00:00:00Z'));
+        $this->expectExceptionMessageIsOrContains('The security.txt expired on 2099-01-01T00:00:00Z');
+
+        $this->load(['security_txt' => ['contact' => ['mailto:a@b'], 'expires' => '2099-01-01T00:00:00Z']]);
     }
 
     public function testAValueOfADocumentTurnedOffIsAccepted(): void
     {
-        $container = $this->load(['change_password' => ['enabled' => false], 'did' => ['enabled' => false], 'did_configuration' => ['enabled' => false], 'asset_links' => ['enabled' => false], 'security_txt' => ['enabled' => false, 'expires' => '2000-01-01']]);
+        $container = $this->load(['change_password' => ['enabled' => false], 'did' => ['enabled' => false], 'did_configuration' => ['enabled' => false], 'asset_links' => ['enabled' => false], 'security_txt' => ['enabled' => false, 'expires' => '2000-01-01'], 'mta_sts' => ['enabled' => false, 'mode' => 'enforce']]);
 
         self::assertCount(3, $container->getDefinitions());
     }
