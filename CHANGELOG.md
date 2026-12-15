@@ -6,6 +6,21 @@ All notable changes to `phil/well-known-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.0-alpha - 2026-12-15
+
+### Added
+
+- `/.well-known/tdmrep.json` (W3C TDMRep, final report of 2024-05-10), off by default: the `tdmrep` section lists the
+  rules of the site in their order, each a path pattern, whether it reserves the text and data mining of the matching
+  paths, AI training among it, and the `https://` URL of the TDM policy under which mining may be licensed. A location
+  that is not a path pattern, a policy that is not an `https://` URL or given to a rule that reserves nothing, and two
+  rules of one location fail the container build (`TdmRep`, `TdmRepRule`).
+- The `tdmrep-rules` fuzz target: the rules are refused, or written as a JSON array of exactly the rules given.
+
+### Changed
+
+- Accepts `phil/monitoring-bundle` 0.4, the minor version its main branch opens, as well as 0.3.
+
 ## 0.1.3-alpha - 2026-12-11
 
 ### Added

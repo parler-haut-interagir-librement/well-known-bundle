@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=7fadf098211586b9a4105f05a84b1a7a4cc2373ea20bf4eac46e1128bd9e6361 -->
+<!-- phil-dev source-sha256=49bbcddf30c494547f467188aab783597718fddb1390ae3f643d0451acb97d04 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,23 @@
 Tous les changements notables de `phil/well-known-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.2.0-alpha - 2026-12-15
+
+### Ajouté
+
+- `/.well-known/tdmrep.json` (TDMRep du W3C, rapport final du 2024-05-10), désactivé par défaut : la section `tdmrep`
+  liste les règles du site dans leur ordre, chacune un motif de chemin, si elle réserve la fouille de textes et de
+  données des chemins correspondants, entraînement d'IA compris, et l'URL `https://` de la politique TDM sous laquelle
+  la fouille peut faire l'objet d'une licence. Un emplacement qui n'est pas un motif de chemin, une politique qui n'est
+  pas une URL `https://` ou qui accompagne une règle qui ne réserve rien, et deux règles d'un même emplacement font
+  échouer la construction du conteneur (`TdmRep`, `TdmRepRule`).
+- La cible de fuzz `tdmrep-rules` : les règles sont refusées, ou écrites en un tableau JSON qui tient exactement les
+  règles données.
+
+### Modifié
+
+- Accepte `phil/monitoring-bundle` 0.4, la version mineure qu'ouvre sa branche principale, en plus de la 0.3.
 
 ## 0.1.3-alpha - 2026-12-11
 
